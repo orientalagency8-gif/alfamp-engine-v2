@@ -22,34 +22,51 @@ jobs:
     - name: Setup MSBuild (.NET Framework 4.8)
       uses: microsoft/setup-msbuild@v2
 
-    - name: Restore NuGet packages
+    - name: Setup NuGet (for packages.config-style projects)
+      uses: NuGet/setup-nuget@v2
+      with:
+        nuget-version: 'latest'
+
+    - name: NuGet restore (handles packages.config in Client/Installer)
+      run: nuget restore AlfaMP-V.sln
+
+    - name: dotnet restore (handles PackageReference in Server/Core)
       run: dotnet restore AlfaMP-V.sln
 
-    - name: Build Solution (all projects)
-      run: dotnet build AlfaMP-V.sln -c Release --no-restore
-      continue-on-error: true  # Client requires .NET FW 4.8, может failed но Server точно соберётся
+    - name: Build Server (.NET 6, Linux-compatible)
+      run: dotnet build AlfaMP.Server/AlfaMP.Server.csproj -c Release --no-restore
 
-    - name: Build Server explicitly
-      run: dotnet build AlfaMP.Server/AlfaMP.Server.csproj -c Release
+    - name: Build Core (.NET Standard 2.0)
+      run: dotnet build AlfaMP.Core/AlfaMP.Core.csproj -c Release --no-restore
 
-    - name: Build Core explicitly
-      run: dotnet build AlfaMP.Core/AlfaMP.Core.csproj -c Release
+    - name: Build Client (.NET FW 4.8 via MSBuild)
+      run: msbuild AlfaMP.Client/AlfaMP.Client.csproj /p:Configuration=Release /p:PlatformTarget=x64 /m
 
-    - name: Build Client (Windows MSBuild .NET FW 4.8)
-      run: msbuild AlfaMP.Client/AlfaMP.Client.csproj /p:Configuration=Release /p:PlatformTarget=x64 /restore
+    - name: Build Client Installer (.NET FW 4.8 + WPF)
+      run: msbuild AlfaMP.Client.Installer/AlfaMP.Client.Installer.csproj /p:Configuration=Release /p:PlatformTarget=x64 /m
       continue-on-error: true
 
-    - name: List bin/Release
+    - name: List built artifacts
       run: |
-        Get-ChildItem bin/Release -Recurse -Filter *.dll | Select-Object FullName, Length
-        Get-ChildItem bin/Release -Recurse -Filter *.exe | Select-Object FullName, Length
+        Write-Host "=== bin/Release tree ==="
+        Get-ChildItem bin -Recurse -Filter *.dll | Select-Object FullName, @{N='KB';E={[Math]::Round($_.Length/1024,1)}} | Format-Table -AutoSize
+        Get-ChildItem bin -Recurse -Filter *.exe | Select-Object FullName, @{N='KB';E={[Math]::Round($_.Length/1024,1)}} | Format-Table -AutoSize
       shell: pwsh
+      if: always()
 
     - name: Upload Server artifacts
       uses: actions/upload-artifact@v4
       with:
         name: AlfaMP-Server
         path: bin/Release/Server/
+        retention-days: 30
+      if: always()
+
+    - name: Upload Core artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: AlfaMP-Core
+        path: bin/Release/Core/
         retention-days: 30
       if: always()
 
@@ -61,10 +78,10 @@ jobs:
         retention-days: 30
       if: always()
 
-    - name: Upload Core
+    - name: Upload Client Installer artifacts
       uses: actions/upload-artifact@v4
       with:
-        name: AlfaMP-Core
-        path: bin/Release/Core/
+        name: AlfaMP-Client-Installer
+        path: bin/Release/Installer/
         retention-days: 30
       if: always()
