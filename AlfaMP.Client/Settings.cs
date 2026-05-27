@@ -18,7 +18,7 @@ namespace AlfaMP.Client
         /// <summary>
         /// Don't use it!
         /// </summary>
-        public string LastServerAddress { get; set; } = "127.0.0.1:4499";
+        public string LastServerAddress { get; set; } = "104.194.140.221:4499";
         /// <summary>
         /// Don't use it!
         /// </summary>
