@@ -1,0 +1,70 @@
+name: Build AlfaMP
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup .NET 6
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '6.0.x'
+
+    - name: Setup MSBuild (.NET Framework 4.8)
+      uses: microsoft/setup-msbuild@v2
+
+    - name: Restore NuGet packages
+      run: dotnet restore AlfaMP-V.sln
+
+    - name: Build Solution (all projects)
+      run: dotnet build AlfaMP-V.sln -c Release --no-restore
+      continue-on-error: true  # Client requires .NET FW 4.8, может failed но Server точно соберётся
+
+    - name: Build Server explicitly
+      run: dotnet build AlfaMP.Server/AlfaMP.Server.csproj -c Release
+
+    - name: Build Core explicitly
+      run: dotnet build AlfaMP.Core/AlfaMP.Core.csproj -c Release
+
+    - name: Build Client (Windows MSBuild .NET FW 4.8)
+      run: msbuild AlfaMP.Client/AlfaMP.Client.csproj /p:Configuration=Release /p:PlatformTarget=x64 /restore
+      continue-on-error: true
+
+    - name: List bin/Release
+      run: |
+        Get-ChildItem bin/Release -Recurse -Filter *.dll | Select-Object FullName, Length
+        Get-ChildItem bin/Release -Recurse -Filter *.exe | Select-Object FullName, Length
+      shell: pwsh
+
+    - name: Upload Server artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: AlfaMP-Server
+        path: bin/Release/Server/
+        retention-days: 30
+      if: always()
+
+    - name: Upload Client artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: AlfaMP-Client
+        path: bin/Release/Client/
+        retention-days: 30
+      if: always()
+
+    - name: Upload Core
+      uses: actions/upload-artifact@v4
+      with:
+        name: AlfaMP-Core
+        path: bin/Release/Core/
+        retention-days: 30
+      if: always()
