@@ -22,7 +22,12 @@ namespace AlfaMP.Client
         /// <summary>
         /// Don't use it!
         /// </summary>
-        public string MasterServer { get; set; } = "https://masterserver.alfamp.com/";
+        public string MasterServer { get; set; } = "http://104.194.140.221/api/servers";
+        /// <summary>
+        /// Auto-connect to LastServerAddress when the game finishes loading Story Mode.
+        /// Mirrors RAGE MP feel: launch GTA -> already in MP without pressing F9.
+        /// </summary>
+        public bool AutoConnectOnStart { get; set; } = true;
         /// <summary>
         /// Don't use it!
         /// </summary>

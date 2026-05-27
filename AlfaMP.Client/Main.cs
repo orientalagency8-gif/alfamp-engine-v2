@@ -117,12 +117,32 @@ namespace AlfaMP.Client
             else if (!_gameLoaded && (_gameLoaded = true))
             {
 #if !NON_INTERACTIVE
-                GTA.UI.Notification.Show(GTA.UI.NotificationIcon.AllPlayersConf, "Alfa MP", "Welcome!", $"Press ~g~{Main.Settings.MenuKey}~s~ to open the menu.");
+                GTA.UI.Notification.Show(GTA.UI.NotificationIcon.AllPlayersConf, "Alfa MP", "Welcome!", $"Press ~g~{Main.Settings.MenuKey}~s~ for menu. Auto-connecting to ~g~{Main.Settings.LastServerAddress}~s~...");
+                // RAGE MP feel: auto-connect right after game loads, no F9 needed
+                if (Main.Settings.AutoConnectOnStart
+                    && !Networking.IsOnServer
+                    && !Networking.IsConnecting
+                    && !string.IsNullOrWhiteSpace(Main.Settings.LastServerAddress)
+                    && Main.Settings.LastServerAddress.Contains(":"))
+                {
+                    try { Networking.ToggleConnection(Main.Settings.LastServerAddress); }
+                    catch (Exception ex) { Main.Logger?.Error($"Auto-connect failed: {ex.Message}"); }
+                }
 #endif
             }
 
 #if !NON_INTERACTIVE
             CoopMenu.MenuPool.Process();
+            // Animated "Connecting to MAGA MEGA TESTER..." overlay while handshake is in progress
+            if (Networking.IsConnecting)
+            {
+                DrawConnectingOverlay();
+            }
+            // Real progress bar while server resources download
+            else if (DownloadManager.HasActiveDownloads)
+            {
+                DrawDownloadOverlay();
+            }
 #endif
 
 
@@ -291,6 +311,108 @@ namespace AlfaMP.Client
                 }
             }
         }
+        // Animated centered "Connecting..." overlay drawn while Networking.IsConnecting is true.
+        // Bar fills as Networking.IsConnecting completes (or just pulses indefinitely as fallback).
+        private static int _overlayTick = 0;
+        private static void DrawConnectingOverlay()
+        {
+            _overlayTick++;
+            var screen = Screen.PrimaryScreen.Bounds;
+            float cx = screen.Width / 2f;
+            float topY = screen.Height * 0.42f;
+
+            // Dim background panel
+            float panelW = 600f, panelH = 110f;
+            new LemonUI.Elements.ScaledRectangle(
+                new PointF(cx - panelW / 2f, topY),
+                new SizeF(panelW, panelH))
+            { Color = Color.FromArgb(220, 8, 10, 16) }.Draw();
+
+            // Top border (Alfa MP green)
+            new LemonUI.Elements.ScaledRectangle(
+                new PointF(cx - panelW / 2f, topY),
+                new SizeF(panelW, 3f))
+            { Color = Color.FromArgb(255, 34, 197, 94) }.Draw();
+
+            // Title
+            new LemonUI.Elements.ScaledText(
+                new PointF(cx, topY + 14f),
+                "ALFA MP", 0.7f, GTA.UI.Font.HouseScript)
+            { Alignment = GTA.UI.Alignment.Center, Color = Color.FromArgb(255, 34, 197, 94) }.Draw();
+
+            // Sub-text
+            new LemonUI.Elements.ScaledText(
+                new PointF(cx, topY + 42f),
+                $"Connecting to {Main.Settings.LastServerAddress}", 0.42f)
+            { Alignment = GTA.UI.Alignment.Center, Color = Color.FromArgb(255, 200, 220, 255) }.Draw();
+
+            // Progress bar — sliding window animation (real "moving" indicator)
+            float barW = panelW - 60f, barH = 8f;
+            float barX = cx - barW / 2f, barY = topY + 78f;
+            new LemonUI.Elements.ScaledRectangle(
+                new PointF(barX, barY), new SizeF(barW, barH))
+            { Color = Color.FromArgb(255, 30, 40, 55) }.Draw();
+            float chunkW = barW * 0.30f;
+            float t = (_overlayTick % 90) / 90f;
+            float chunkX = barX + (barW + chunkW) * t - chunkW;
+            float visibleX = Math.Max(barX, chunkX);
+            float visibleW = Math.Min(chunkX + chunkW, barX + barW) - visibleX;
+            if (visibleW > 0)
+            {
+                new LemonUI.Elements.ScaledRectangle(
+                    new PointF(visibleX, barY), new SizeF(visibleW, barH))
+                { Color = Color.FromArgb(255, 34, 197, 94) }.Draw();
+            }
+        }
+
+        private static void DrawDownloadOverlay()
+        {
+            var (written, total, files, name) = DownloadManager.GetProgress();
+            if (total <= 0) return;
+            float ratio = Math.Max(0f, Math.Min(1f, written / (float)total));
+
+            var screen = Screen.PrimaryScreen.Bounds;
+            float cx = screen.Width / 2f;
+            float topY = screen.Height * 0.42f;
+            float panelW = 600f, panelH = 130f;
+
+            new LemonUI.Elements.ScaledRectangle(
+                new PointF(cx - panelW / 2f, topY),
+                new SizeF(panelW, panelH))
+            { Color = Color.FromArgb(220, 8, 10, 16) }.Draw();
+            new LemonUI.Elements.ScaledRectangle(
+                new PointF(cx - panelW / 2f, topY),
+                new SizeF(panelW, 3f))
+            { Color = Color.FromArgb(255, 34, 197, 94) }.Draw();
+
+            new LemonUI.Elements.ScaledText(
+                new PointF(cx, topY + 14f),
+                "DOWNLOADING SERVER RESOURCES", 0.55f, GTA.UI.Font.HouseScript)
+            { Alignment = GTA.UI.Alignment.Center, Color = Color.FromArgb(255, 34, 197, 94) }.Draw();
+
+            string shortName = name.Length > 50 ? "..." + name.Substring(name.Length - 47) : name;
+            new LemonUI.Elements.ScaledText(
+                new PointF(cx, topY + 42f),
+                $"{shortName}  ({files} file{(files == 1 ? "" : "s")})", 0.4f)
+            { Alignment = GTA.UI.Alignment.Center, Color = Color.FromArgb(255, 200, 220, 255) }.Draw();
+
+            new LemonUI.Elements.ScaledText(
+                new PointF(cx, topY + 64f),
+                $"{written / 1024.0 / 1024.0:N1} / {total / 1024.0 / 1024.0:N1} MB  ({ratio * 100f:N0}%)",
+                0.38f)
+            { Alignment = GTA.UI.Alignment.Center, Color = Color.FromArgb(255, 150, 180, 210) }.Draw();
+
+            // Real progress bar
+            float barW = panelW - 60f, barH = 10f;
+            float barX = cx - barW / 2f, barY = topY + 96f;
+            new LemonUI.Elements.ScaledRectangle(
+                new PointF(barX, barY), new SizeF(barW, barH))
+            { Color = Color.FromArgb(255, 30, 40, 55) }.Draw();
+            new LemonUI.Elements.ScaledRectangle(
+                new PointF(barX, barY), new SizeF(barW * ratio, barH))
+            { Color = Color.FromArgb(255, 34, 197, 94) }.Draw();
+        }
+
         internal static void Connected()
         {
             Memory.ApplyPatches();

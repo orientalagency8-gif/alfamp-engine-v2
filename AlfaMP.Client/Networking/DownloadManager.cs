@@ -124,13 +124,33 @@ namespace AlfaMP.Client
             {
                 if (InProgressDownloads.TryGetValue(id, out DownloadFile file))
                 {
-
                     file.Stream.Write(chunk, 0, chunk.Length);
+                    file.FileWritten += chunk.Length;
                 }
                 else
                 {
                     Main.Logger.Trace($"Received unhandled file chunk:{id}");
                 }
+            }
+        }
+
+        // Exposed for the in-game download progress overlay (Main.DrawDownloadOverlay)
+        public static bool HasActiveDownloads
+        {
+            get { lock (InProgressDownloads) return InProgressDownloads.Count > 0; }
+        }
+        public static (long written, long total, int files, string currentName) GetProgress()
+        {
+            lock (InProgressDownloads)
+            {
+                long w = 0, t = 0; string name = "";
+                foreach (var f in InProgressDownloads.Values)
+                {
+                    w += f.FileWritten;
+                    t += f.FileLength;
+                    if (string.IsNullOrEmpty(name) || f.FileWritten < f.FileLength) name = f.FileName;
+                }
+                return (w, t, InProgressDownloads.Count, name);
             }
         }
 
